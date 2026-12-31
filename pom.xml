@@ -13,7 +13,7 @@
 
     <groupId>com.acme</groupId>
     <artifactId>cart-service</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <name>cart-service</name>
     <description>Shopping cart service</description>
 

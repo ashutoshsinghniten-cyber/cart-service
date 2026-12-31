@@ -1,9 +1,12 @@
 package com.acme.cart.client;
 
+import com.acme.cart.contract.ContractConfig;
+import com.acme.cart.contract.ProviderContract;
 import com.acme.cart.exception.DownstreamServiceException;
 import com.acme.cart.exception.ResourceNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpStatusCodeException;
@@ -19,9 +22,14 @@ public class ProductClient {
     private final RestTemplate restTemplate;
     private final String baseUrl;
 
-    public ProductClient(RestTemplate restTemplate, @Value("${clients.product-service.base-url}") String baseUrl) {
+    private final ProviderContract contract;
+
+    public ProductClient(RestTemplate restTemplate,
+                         @Value("${clients.product-service.base-url}") String baseUrl,
+                         @Qualifier("productServiceContract") ProviderContract contract) {
         this.restTemplate = restTemplate;
         this.baseUrl = baseUrl;
+        this.contract = contract;
     }
 
     public ProductDto getProduct(Long productId) {
@@ -34,6 +42,11 @@ public class ProductClient {
             }
             return product;
         } catch (HttpStatusCodeException ex) {
+            if (contract.endpointRemoved(ContractConfig.PRODUCT_BY_ID)) {
+                log.error("product-service API changed: {} no longer exists", ContractConfig.PRODUCT_BY_ID);
+                throw new DownstreamServiceException("product-service API changed: "
+                        + ContractConfig.PRODUCT_BY_ID + " no longer exists", ex);
+            }
             if (ex.getStatusCode().value() == 404) {
                 log.warn("product-service reported product id={} not found", productId);
                 throw new ResourceNotFoundException("Product not found: " + productId);

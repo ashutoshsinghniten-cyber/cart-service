@@ -1,9 +1,12 @@
 package com.acme.cart.client;
 
+import com.acme.cart.contract.ContractConfig;
+import com.acme.cart.contract.ProviderContract;
 import com.acme.cart.exception.DownstreamServiceException;
 import com.acme.cart.exception.InsufficientStockException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpStatusCodeException;
@@ -19,9 +22,14 @@ public class OrderClient {
     private final RestTemplate restTemplate;
     private final String baseUrl;
 
-    public OrderClient(RestTemplate restTemplate, @Value("${clients.order-service.base-url}") String baseUrl) {
+    private final ProviderContract contract;
+
+    public OrderClient(RestTemplate restTemplate,
+                       @Value("${clients.order-service.base-url}") String baseUrl,
+                       @Qualifier("orderServiceContract") ProviderContract contract) {
         this.restTemplate = restTemplate;
         this.baseUrl = baseUrl;
+        this.contract = contract;
     }
 
     public OrderDto createOrder(CreateOrderRequest request) {
@@ -34,6 +42,11 @@ public class OrderClient {
             }
             return order;
         } catch (HttpStatusCodeException ex) {
+            if (contract.endpointRemoved(ContractConfig.CREATE_ORDER)) {
+                log.error("order-service API changed: {} no longer exists", ContractConfig.CREATE_ORDER);
+                throw new DownstreamServiceException("order-service API changed: "
+                        + ContractConfig.CREATE_ORDER + " no longer exists", ex);
+            }
             if (ex.getStatusCode().value() == 422) {
                 log.warn("order-service rejected order for productId={}: {}", request.productId(), ex.getResponseBodyAsString());
                 throw new InsufficientStockException("order-service could not place order for productId="
